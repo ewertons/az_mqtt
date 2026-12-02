@@ -1,3 +1,5 @@
 [submodule "deps/azure-sdk-for-c"]
 	path = deps/azure-sdk-for-c
-	url = https://github.com/Azure/azure-sdk-for-c
+	url = https://github.com/Azure/azure-iot-sdk.git
+	branch = deps/azure-sdk-for-c
+	shallow = true
