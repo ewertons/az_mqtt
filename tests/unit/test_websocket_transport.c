@@ -255,6 +255,27 @@ static void framing_alone_does_not_end_a_receive_with_payload_waiting(void** sta
   }
 }
 
+static void a_stream_of_control_frames_ends_a_receive_after_one_buffer(void** state)
+{
+  (void)state;
+  fixture f;
+  _init(&f, NULL);
+  assert_int_equal(_connect(&f, K_REPLY_PREFIX, K_REPLY_SUFFIX, 512, NULL), AZ_OK);
+  for (int i = 0; i < 100; i++)
+  {
+    _feed_frame(&f, 0x8A, "", 0);
+  }
+  _feed_frame(&f, 0x82, "ab", 2);
+  int32_t const start = f.fake.input_read;
+  uint8_t buffer[16];
+  az_span received;
+  assert_int_equal(
+      az_mqtt_transport_receive(f.t, AZ_SPAN_FROM_BUFFER(buffer), 0, &received), AZ_OK);
+  assert_int_equal(az_span_size(received), 0);
+  assert_int_equal(f.fake.input_read - start, (int32_t)sizeof(buffer));
+  _receive_all(&f, "ab", (int32_t)sizeof(buffer)); // Later calls get through to the payload.
+}
+
 static void sends_are_masked_binary_frames(void** state)
 {
   (void)state;
@@ -537,6 +558,7 @@ int main(void)
   const struct CMUnitTest tests[] = {
     cmocka_unit_test(the_upgrade_and_frames_work_in_any_pieces),
     cmocka_unit_test(framing_alone_does_not_end_a_receive_with_payload_waiting),
+    cmocka_unit_test(a_stream_of_control_frames_ends_a_receive_after_one_buffer),
     cmocka_unit_test(sends_are_masked_binary_frames),
     cmocka_unit_test(a_send_failure_is_returned),
     cmocka_unit_test(a_refused_upgrade_fails_and_closes),

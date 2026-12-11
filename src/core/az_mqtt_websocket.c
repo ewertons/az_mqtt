@@ -916,9 +916,13 @@ _ws_receive(az_mqtt_transport* t, az_span buffer, int32_t timeout_ms, az_span* o
   }
   uint8_t* const out = az_span_ptr(buffer);
   int32_t produced = 0;
+  int32_t framing_size = 0;
   az_result rc = AZ_OK;
-  // Framing alone (a control frame, a header) yields no payload: read on while bytes come.
-  for (int32_t wait_ms = timeout_ms; produced == 0 && az_result_succeeded(rc); wait_ms = 0)
+  // Framing alone (a control frame, a header) yields no payload: read on, with no wait, while
+  // bytes come, up to one buffer of them so a stream of control frames cannot hold the caller.
+  for (int32_t wait_ms = timeout_ms;
+       produced == 0 && az_result_succeeded(rc) && framing_size < az_span_size(buffer);
+       wait_ms = 0)
   {
     uint8_t const* in = out;
     int32_t size;
@@ -940,6 +944,7 @@ _ws_receive(az_mqtt_transport* t, az_span buffer, int32_t timeout_ms, az_span* o
     {
       break;
     }
+    framing_size += size;
     rc = _deframe(ws, in, size, out, &produced);
   }
   *out_received = az_span_slice(buffer, 0, produced);
