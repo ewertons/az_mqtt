@@ -229,6 +229,32 @@ static void the_upgrade_and_frames_work_in_any_pieces(void** state)
   }
 }
 
+static void _ping_then_data(fixture* f)
+{
+  _feed_frame(f, 0x89, "p", 1);
+  _feed_frame(f, 0x82, "ab", 2);
+}
+
+static void framing_alone_does_not_end_a_receive_with_payload_waiting(void** state)
+{
+  (void)state;
+  // A lower read of only the ping and the data frame's header must not return empty.
+  for (int32_t chunk = 1; chunk <= 5; chunk++)
+  {
+    fixture f;
+    _init(&f, NULL);
+    assert_int_equal(_connect(&f, K_REPLY_PREFIX, K_REPLY_SUFFIX, 512, NULL), AZ_OK);
+    _ping_then_data(&f);
+    f.fake.chunk = chunk;
+    uint8_t buffer[16];
+    az_span received;
+    assert_int_equal(
+        az_mqtt_transport_receive(f.t, AZ_SPAN_FROM_BUFFER(buffer), 0, &received), AZ_OK);
+    assert_true(az_span_size(received) > 0);
+    assert_int_equal(buffer[0], 'a');
+  }
+}
+
 static void sends_are_masked_binary_frames(void** state)
 {
   (void)state;
@@ -510,6 +536,7 @@ int main(void)
 {
   const struct CMUnitTest tests[] = {
     cmocka_unit_test(the_upgrade_and_frames_work_in_any_pieces),
+    cmocka_unit_test(framing_alone_does_not_end_a_receive_with_payload_waiting),
     cmocka_unit_test(sends_are_masked_binary_frames),
     cmocka_unit_test(a_send_failure_is_returned),
     cmocka_unit_test(a_refused_upgrade_fails_and_closes),
