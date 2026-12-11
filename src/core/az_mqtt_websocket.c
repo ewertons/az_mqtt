@@ -901,6 +901,13 @@ static az_result _ws_send(az_mqtt_transport* t, az_span data)
       : AZ_MQTT_ERROR_NOT_CONNECTED;
 }
 
+/**
+ * @brief Framing bytes one receive reads past without payload, whatever the caller's buffer
+ * size: enough for a largest control frame (2 + 125), a largest server data-frame header (10)
+ * and one payload byte.
+ */
+#define _FRAMING_ONLY_READ_LIMIT (2 + 125 + 10 + 1)
+
 static az_result
 _ws_receive(az_mqtt_transport* t, az_span buffer, int32_t timeout_ms, az_span* out_received)
 {
@@ -919,9 +926,9 @@ _ws_receive(az_mqtt_transport* t, az_span buffer, int32_t timeout_ms, az_span* o
   int32_t framing_size = 0;
   az_result rc = AZ_OK;
   // Framing alone (a control frame, a header) yields no payload: read on, with no wait, while
-  // bytes come, up to one buffer of them so a stream of control frames cannot hold the caller.
+  // bytes come, but only so far that a stream of control frames cannot hold the caller.
   for (int32_t wait_ms = timeout_ms;
-       produced == 0 && az_result_succeeded(rc) && framing_size < az_span_size(buffer);
+       produced == 0 && az_result_succeeded(rc) && framing_size < _FRAMING_ONLY_READ_LIMIT;
        wait_ms = 0)
   {
     uint8_t const* in = out;

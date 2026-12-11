@@ -238,30 +238,36 @@ static void _ping_then_data(fixture* f)
 static void framing_alone_does_not_end_a_receive_with_payload_waiting(void** state)
 {
   (void)state;
-  // A lower read of only the ping and the data frame's header must not return empty.
-  for (int32_t chunk = 1; chunk <= 5; chunk++)
+  // Lower reads of only the ping and the data frame's header must not return empty, even
+  // through one- and two-byte buffers.
+  int32_t const buffer_sizes[] = { 1, 2, 16 };
+  for (int b = 0; b < 3; b++)
   {
-    fixture f;
-    _init(&f, NULL);
-    assert_int_equal(_connect(&f, K_REPLY_PREFIX, K_REPLY_SUFFIX, 512, NULL), AZ_OK);
-    _ping_then_data(&f);
-    f.fake.chunk = chunk;
-    uint8_t buffer[16];
-    az_span received;
-    assert_int_equal(
-        az_mqtt_transport_receive(f.t, AZ_SPAN_FROM_BUFFER(buffer), 0, &received), AZ_OK);
-    assert_true(az_span_size(received) > 0);
-    assert_int_equal(buffer[0], 'a');
+    for (int32_t chunk = 1; chunk <= 5; chunk++)
+    {
+      fixture f;
+      _init(&f, NULL);
+      assert_int_equal(_connect(&f, K_REPLY_PREFIX, K_REPLY_SUFFIX, 512, NULL), AZ_OK);
+      _ping_then_data(&f);
+      f.fake.chunk = chunk;
+      uint8_t buffer[16];
+      az_span received;
+      assert_int_equal(
+          az_mqtt_transport_receive(f.t, az_span_create(buffer, buffer_sizes[b]), 0, &received),
+          AZ_OK);
+      assert_true(az_span_size(received) > 0);
+      assert_int_equal(buffer[0], 'a');
+    }
   }
 }
 
-static void a_stream_of_control_frames_ends_a_receive_after_one_buffer(void** state)
+static void a_stream_of_control_frames_ends_a_receive(void** state)
 {
   (void)state;
   fixture f;
   _init(&f, NULL);
   assert_int_equal(_connect(&f, K_REPLY_PREFIX, K_REPLY_SUFFIX, 512, NULL), AZ_OK);
-  for (int i = 0; i < 100; i++)
+  for (int i = 0; i < 1000; i++)
   {
     _feed_frame(&f, 0x8A, "", 0);
   }
@@ -272,7 +278,7 @@ static void a_stream_of_control_frames_ends_a_receive_after_one_buffer(void** st
   assert_int_equal(
       az_mqtt_transport_receive(f.t, AZ_SPAN_FROM_BUFFER(buffer), 0, &received), AZ_OK);
   assert_int_equal(az_span_size(received), 0);
-  assert_int_equal(f.fake.input_read - start, (int32_t)sizeof(buffer));
+  assert_true(f.fake.input_read - start < 1000 * 2);
   _receive_all(&f, "ab", (int32_t)sizeof(buffer)); // Later calls get through to the payload.
 }
 
@@ -558,7 +564,7 @@ int main(void)
   const struct CMUnitTest tests[] = {
     cmocka_unit_test(the_upgrade_and_frames_work_in_any_pieces),
     cmocka_unit_test(framing_alone_does_not_end_a_receive_with_payload_waiting),
-    cmocka_unit_test(a_stream_of_control_frames_ends_a_receive_after_one_buffer),
+    cmocka_unit_test(a_stream_of_control_frames_ends_a_receive),
     cmocka_unit_test(sends_are_masked_binary_frames),
     cmocka_unit_test(a_send_failure_is_returned),
     cmocka_unit_test(a_refused_upgrade_fails_and_closes),
