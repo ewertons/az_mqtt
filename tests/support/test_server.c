@@ -51,6 +51,7 @@ struct test_server
   char log[1024];
   bool client_closed;
   int close_notifies;
+  int closed;
   int last_tls13;
   int ws_pongs;
   int ws_unmasked;
@@ -1122,6 +1123,7 @@ static void* _run(void* arg)
       _serve_maybe_ws(s, &c);
     }
     close(fd);
+    _add(s, &s->closed, 1);
   }
   return NULL;
 }
@@ -1276,6 +1278,7 @@ bool test_server_ws_request_has(test_server* s, char const* text)
   return v;
 }
 int test_server_close_notifies(test_server* s) { return _get(s, &s->close_notifies); }
+int test_server_closed(test_server* s) { return _get(s, &s->closed); }
 bool test_server_last_tls13(test_server* s) { return _get(s, &s->last_tls13) != 0; }
 bool test_server_client_closed(test_server* s)
 {
