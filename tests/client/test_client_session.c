@@ -465,6 +465,34 @@ static void a_missing_pingresp_ends_the_session(void** state)
   _teardown(&f);
 }
 
+static void a_pingresp_received_during_a_long_pause_keeps_the_session(void** state)
+{
+  (void)state;
+  test_server_options so = _plain();
+  fixture f;
+  _setup(&f, &so, 1);
+  assert_int_equal(AZ_MQTT_T(client_connect)(&f.client, 3000), AZ_OK);
+
+  // Ping at the 1 s keep-alive, then stop calling process_loop for longer than the keep-alive.
+  assert_int_equal(AZ_MQTT_T(client_process_loop)(&f.client, 5000), AZ_OK);
+  int64_t const resume = _now_ms() + 2500;
+  while (test_server_pingreqs(f.server) == 0 && _now_ms() < resume)
+  {
+    _sleep_ms(10);
+  }
+  assert_int_equal(test_server_pingreqs(f.server), 1);
+  while (_now_ms() < resume)
+  {
+    _sleep_ms(10);
+  }
+
+  // The PINGRESP that arrived meanwhile answers the ping: the session stays up.
+  assert_int_equal(AZ_MQTT_T(client_process_loop)(&f.client, 0), AZ_OK);
+  assert_int_equal(AZ_MQTT_T(client_get_state)(&f.client), AZ_MQTT_CLIENT_STATE_CONNECTED);
+  assert_int_equal(g.closed, 0);
+  _teardown(&f);
+}
+
 static void server_keep_alive_overrides_the_clients(void** state)
 {
   (void)state;
@@ -2788,6 +2816,7 @@ int main(void)
 #endif
     cmocka_unit_test(an_idle_session_with_answered_pings_stays_up),
     cmocka_unit_test(a_missing_pingresp_ends_the_session),
+    cmocka_unit_test(a_pingresp_received_during_a_long_pause_keeps_the_session),
     cmocka_unit_test(server_keep_alive_overrides_the_clients),
     cmocka_unit_test(a_server_disconnect_closes_the_connection),
     cmocka_unit_test(one_process_loop_drains_a_burst),
