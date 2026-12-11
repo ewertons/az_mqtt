@@ -478,10 +478,12 @@ static void a_pingresp_received_during_a_long_pause_keeps_the_session(void** sta
   int64_t const resume = _now_ms() + 2500;
   while (test_server_pingreqs(f.server) == 0 && _now_ms() < resume)
   {
+    _sleep_ms(10);
   }
   assert_int_equal(test_server_pingreqs(f.server), 1);
   while (_now_ms() < resume)
   {
+    _sleep_ms(10);
   }
 
   // The PINGRESP that arrived meanwhile answers the ping: the session stays up.
