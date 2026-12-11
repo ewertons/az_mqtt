@@ -163,6 +163,9 @@ char const* test_server_client_key_path(test_server const* server);
 /** @brief TCP connections accepted so far. */
 int test_server_accepted(test_server* server);
 
+/** @brief Connections the server has served and closed so far. */
+int test_server_closed(test_server* server);
+
 /** @brief TLS handshakes completed so far (server side). */
 int test_server_handshakes(test_server* server);
 

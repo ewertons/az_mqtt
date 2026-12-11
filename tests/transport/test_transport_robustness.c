@@ -282,7 +282,13 @@ static void _peer_close_is_an_error_not_a_signal(bool tls)
       az_mqtt_transport_connect(t, _str("localhost"), test_server_port(s), tls ? &topt : NULL),
       AZ_OK);
   _mqtt_handshake(t);
-  _sleep_ms(400);
+  // Write only once the server has closed: before that the writes fill socket buffers.
+  int64_t const deadline = _now_ms() + 5000;
+  while (test_server_closed(s) == 0 && _now_ms() < deadline)
+  {
+    _sleep_ms(20);
+  }
+  assert_int_equal(test_server_closed(s), 1);
 
   static uint8_t chunk[16 * 1024];
   az_result rc = AZ_OK;
