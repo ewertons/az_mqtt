@@ -2073,6 +2073,35 @@ static void the_server_limits_are_enforced(void** state)
   _teardown(&f);
 }
 
+static void a_subscription_identifier_needs_the_servers_support(void** state)
+{
+  (void)state;
+  az_mqtt5_subscription sub;
+  memset(&sub, 0, sizeof(sub));
+  sub.topic_filter = AZ_SPAN_FROM_STR("t");
+  for (int unavailable = 0; unavailable <= 1; unavailable++)
+  {
+    test_server_options so = _plain();
+    so.subscription_identifier_unavailable = unavailable != 0;
+    fixture f;
+    _setup(&f, &so, 30);
+    assert_int_equal(az_mqtt5_client_connect(&f.client, 3000), AZ_OK);
+    assert_int_equal(
+        az_mqtt5_client_subscribe_with_identifier(&f.client, &sub, 1, 1, NULL),
+        unavailable ? AZ_MQTT_ERROR_NOT_SUPPORTED : AZ_OK);
+    assert_int_equal(
+        az_mqtt5_client_subscribe_with_identifier(&f.client, &sub, 1, 268435456, NULL),
+        unavailable ? AZ_MQTT_ERROR_NOT_SUPPORTED : AZ_ERROR_ARG);
+    assert_int_equal(az_mqtt5_client_subscribe_with_identifier(&f.client, &sub, 1, 0, NULL), AZ_OK);
+    // Only the accepted ones reached the server, and each was answered.
+    PUMP_UNTIL(&f, g.subacks == 2 - unavailable);
+    _sleep_ms(50);
+    assert_int_equal(g.subacks, 2 - unavailable);
+    assert_int_equal(az_mqtt5_client_get_state(&f.client), AZ_MQTT_CLIENT_STATE_CONNECTED);
+    _teardown(&f);
+  }
+}
+
 static void an_acknowledgement_over_the_server_maximum_packet_size_closes(void** state)
 {
   (void)state;
@@ -2870,6 +2899,7 @@ int main(void)
 #if AZ_MQTT_TEST_VERSION == 5
     cmocka_unit_test(the_server_receive_maximum_limits_publishes),
     cmocka_unit_test(the_server_limits_are_enforced),
+    cmocka_unit_test(a_subscription_identifier_needs_the_servers_support),
     cmocka_unit_test(an_acknowledgement_over_the_server_maximum_packet_size_closes),
     cmocka_unit_test(a_failed_pubrec_ends_the_exchange),
 #endif

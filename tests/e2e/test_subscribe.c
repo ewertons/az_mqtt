@@ -30,6 +30,10 @@ static bool s_publish_received;
 static az_mqtt_qos s_publish_qos;
 static char s_publish_topic[128];
 static char s_publish_payload[128];
+#if AZ_MQTT_TEST_VERSION == 5
+static int32_t s_publish_subscription_identifiers[4];
+static int32_t s_publish_subscription_identifier_count;
+#endif
 
 static bool s_suback_received;
 static uint16_t s_suback_packet_id;
@@ -45,6 +49,9 @@ static void reset_callback_state(void)
   s_publish_qos = AZ_MQTT_QOS_AT_MOST_ONCE;
   s_publish_topic[0] = '\0';
   s_publish_payload[0] = '\0';
+#if AZ_MQTT_TEST_VERSION == 5
+  s_publish_subscription_identifier_count = 0;
+#endif
 
   s_suback_received = false;
   s_suback_packet_id = 0;
@@ -77,6 +84,14 @@ static void on_publish(AZ_MQTT_T(client)* client, AZ_MQTT_T(publish_data) const*
   s_publish_qos = publish->qos;
   az_mqtt_e2e_copy_span_to_cstr(publish->topic, s_publish_topic, sizeof(s_publish_topic));
   az_mqtt_e2e_copy_span_to_cstr(publish->payload, s_publish_payload, sizeof(s_publish_payload));
+#if AZ_MQTT_TEST_VERSION == 5
+  s_publish_subscription_identifier_count = 0;
+  for (int32_t i = 0; i < publish->subscription_identifier_count && i < 4; i++)
+  {
+    s_publish_subscription_identifiers[i] = publish->subscription_identifiers[i];
+    s_publish_subscription_identifier_count++;
+  }
+#endif
 }
 
 static void on_suback(AZ_MQTT_T(client)* client, AZ_MQTT_T(suback_data) const* suback)
@@ -252,6 +267,50 @@ static void test_subscribe_then_publish_receive(void** state)
   assert_int_equal(rc, AZ_OK);
 }
 
+#if AZ_MQTT_TEST_VERSION == 5
+static void test_subscription_identifier_comes_back_on_publish(void** state)
+{
+  (void)state;
+  reset_callback_state();
+
+  AZ_MQTT_T(client) client;
+  az_result rc = init_client(&client, AZ_SPAN_FROM_STR("test-sub-identifier"));
+  assert_int_equal(rc, AZ_OK);
+
+  rc = AZ_MQTT_T(client_connect)(&client, 5000);
+  assert_int_equal(rc, AZ_OK);
+
+  AZ_MQTT_T(subscription) sub;
+  memset(&sub, 0, sizeof(sub));
+  sub.topic_filter = AZ_SPAN_FROM_STR("az/e2e/sub/identifier/+");
+  sub.qos = AZ_MQTT_QOS_AT_MOST_ONCE;
+
+  uint16_t sub_packet_id = 0;
+  rc = az_mqtt5_client_subscribe_with_identifier(&client, &sub, 1, 7, &sub_packet_id);
+  assert_int_equal(rc, AZ_OK);
+
+  rc = az_mqtt_e2e_wait_until(&client, WAIT_ITERATIONS, PROCESS_LOOP_TIMEOUT_MS, cond_suback_received);
+  assert_int_equal(rc, AZ_OK);
+  assert_int_equal(s_suback_reason, AZ_MQTT5_REASON_SUCCESS);
+
+  AZ_MQTT_T(publish_options) pub = AZ_MQTT_T(publish_options_default)();
+  pub.topic = AZ_SPAN_FROM_STR("az/e2e/sub/identifier/x");
+  pub.payload = AZ_SPAN_FROM_STR("identified");
+  pub.qos = AZ_MQTT_QOS_AT_MOST_ONCE;
+
+  rc = AZ_MQTT_T(client_publish)(&client, &pub, NULL);
+  assert_int_equal(rc, AZ_OK);
+
+  rc = az_mqtt_e2e_wait_until(&client, WAIT_ITERATIONS, PROCESS_LOOP_TIMEOUT_MS, cond_publish_received);
+  assert_int_equal(rc, AZ_OK);
+  assert_int_equal(s_publish_subscription_identifier_count, 1);
+  assert_int_equal(s_publish_subscription_identifiers[0], 7);
+
+  rc = AZ_MQTT_TEST_DISCONNECT(&client);
+  assert_int_equal(rc, AZ_OK);
+}
+#endif
+
 int main(void)
 {
   const struct CMUnitTest tests[] = {
@@ -259,6 +318,9 @@ int main(void)
     cmocka_unit_test(test_unsubscribe_while_disconnected),
     cmocka_unit_test(test_subscribe_and_unsubscribe_callbacks),
     cmocka_unit_test(test_subscribe_then_publish_receive),
+#if AZ_MQTT_TEST_VERSION == 5
+    cmocka_unit_test(test_subscription_identifier_comes_back_on_publish),
+#endif
   };
 
   return cmocka_run_group_tests(tests, NULL, NULL);

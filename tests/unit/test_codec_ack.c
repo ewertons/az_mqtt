@@ -568,6 +568,50 @@ static void subscription_options_out_of_range_are_refused(void** state)
 }
 
 #if AZ_MQTT_TEST_VERSION == 5
+static void a_subscription_identifier_is_encoded_in_range(void** state)
+{
+  (void)state;
+  az_mqtt5_subscription sub;
+  memset(&sub, 0, sizeof(sub));
+  sub.topic_filter = AZ_SPAN_FROM_STR("a");
+  sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
+  struct
+  {
+    int32_t identifier;
+    uint8_t expected[16];
+    int32_t expected_size;
+  } const cases[] = {
+    // Fixed header, Packet ID 7, Property Length, [0x0B identifier], "a", options.
+    { 0, { 0x82, 0x07, 0x00, 0x07, 0x00, 0x00, 0x01, 'a', 0x01 }, 9 },
+    { 1, { 0x82, 0x09, 0x00, 0x07, 0x02, 0x0B, 0x01, 0x00, 0x01, 'a', 0x01 }, 11 },
+    { 268435455,
+      { 0x82, 0x0C, 0x00, 0x07, 0x05, 0x0B, 0xFF, 0xFF, 0xFF, 0x7F, 0x00, 0x01, 'a', 0x01 },
+      14 },
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+  {
+    uint8_t buf[32];
+    az_span dest = AZ_SPAN_FROM_BUFFER(buf);
+    assert_int_equal(
+        az_mqtt5_codec_encode_subscribe_with_identifier(&dest, &sub, 1, 7, cases[i].identifier),
+        AZ_OK);
+    assert_int_equal((int32_t)sizeof(buf) - az_span_size(dest), cases[i].expected_size);
+    assert_memory_equal(buf, cases[i].expected, (size_t)cases[i].expected_size);
+  }
+
+  // 0 is a Protocol Error on the wire (it means "none" here); above 268,435,455 is not a VBI.
+  int32_t const out_of_range[] = { -1, 268435456, INT32_MAX };
+  for (size_t i = 0; i < sizeof(out_of_range) / sizeof(out_of_range[0]); i++)
+  {
+    uint8_t buf[32];
+    az_span dest = AZ_SPAN_FROM_BUFFER(buf);
+    assert_int_equal(
+        az_mqtt5_codec_encode_subscribe_with_identifier(&dest, &sub, 1, 7, out_of_range[i]),
+        AZ_ERROR_ARG);
+    assert_int_equal(az_span_size(dest), sizeof(buf));
+  }
+}
+
 static void authentication_data_needs_a_method(void** state)
 {
   (void)state;
@@ -714,6 +758,7 @@ int main(void)
     cmocka_unit_test(a_publish_qos_over_2_is_refused),
     cmocka_unit_test(subscription_options_out_of_range_are_refused),
 #if AZ_MQTT_TEST_VERSION == 5
+    cmocka_unit_test(a_subscription_identifier_is_encoded_in_range),
     cmocka_unit_test(authentication_data_needs_a_method),
     cmocka_unit_test(auth_reason_codes_are_checked),
     cmocka_unit_test(zero_valued_properties_are_protocol_errors),
