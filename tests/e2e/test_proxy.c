@@ -120,7 +120,7 @@ static void _roundtrip(AZ_MQTT_T(client)* client)
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("az-mqtt/e2e/proxy");
   sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(client, &sub, 1, NULL), AZ_OK);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(client, &sub, 1, NULL), AZ_OK);
   assert_int_equal(az_mqtt_e2e_wait_until(client, 100, 50, cond_suback), AZ_OK);
   AZ_MQTT_T(publish_options) pub = AZ_MQTT_T(publish_options_default)();
   pub.topic = AZ_SPAN_FROM_STR("az-mqtt/e2e/proxy");

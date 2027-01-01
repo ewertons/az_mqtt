@@ -721,7 +721,7 @@ static az_result _subscribe(fixture* f)
   AZ_MQTT_T(subscription) sub;
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("t");
-  return AZ_MQTT_T(client_subscribe)(&f->client, &sub, 1, NULL);
+  return AZ_MQTT_TEST_SUBSCRIBE(&f->client, &sub, 1, NULL);
 }
 
 static void inflight_slots_bound_requests(void** state)
@@ -778,15 +778,15 @@ static void out_of_range_subscription_options_are_refused_before_sending(void** 
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("t");
   sub.qos = (az_mqtt_qos)3;
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
 #if AZ_MQTT_TEST_VERSION == 5
   sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
   sub.retain_handling = (az_mqtt5_retain_handling)3;
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
   sub.retain_handling = AZ_MQTT5_RETAIN_HANDLING_SEND_AT_SUBSCRIBE;
   sub.topic_filter = AZ_SPAN_FROM_STR("$share/g/t");
   sub.no_local = true;
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
 #endif
   // The refused requests freed the only in-flight entry and sent nothing.
   assert_int_equal(_subscribe(&f), AZ_OK);
@@ -1954,14 +1954,14 @@ static void a_subscription_to_an_empty_filter_is_refused(void** state)
   assert_int_equal(AZ_MQTT_T(client_connect)(&f.client, 3000), AZ_OK);
   AZ_MQTT_T(subscription) sub;
   memset(&sub, 0, sizeof(sub));
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, &sub, 1, NULL), AZ_ERROR_ARG);
   az_span const empty = AZ_SPAN_EMPTY;
   assert_int_equal(AZ_MQTT_T(client_unsubscribe)(&f.client, &empty, 1, NULL), AZ_ERROR_ARG);
   sub.topic_filter = AZ_SPAN_FROM_STR("t");
   az_span const filter = AZ_SPAN_FROM_STR("t");
   for (int32_t count = -1; count <= 0; count++)
   {
-    assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, &sub, count, NULL), AZ_ERROR_ARG);
+    assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, &sub, count, NULL), AZ_ERROR_ARG);
     assert_int_equal(AZ_MQTT_T(client_unsubscribe)(&f.client, &filter, count, NULL), AZ_ERROR_ARG);
   }
   // 65,536 valid filters: refused for their count, not their size.
@@ -1973,7 +1973,7 @@ static void a_subscription_to_an_empty_filter_is_refused(void** state)
     many_filters[i] = filter;
   }
   assert_int_equal(
-      AZ_MQTT_T(client_subscribe)(&f.client, many_subs, UINT16_MAX + 1, NULL), AZ_ERROR_ARG);
+      AZ_MQTT_TEST_SUBSCRIBE(&f.client, many_subs, UINT16_MAX + 1, NULL), AZ_ERROR_ARG);
   assert_int_equal(
       AZ_MQTT_T(client_unsubscribe)(&f.client, many_filters, UINT16_MAX + 1, NULL), AZ_ERROR_ARG);
   assert_int_equal(_subscribe(&f), AZ_OK);
@@ -2079,6 +2079,9 @@ static void a_subscription_identifier_needs_the_servers_support(void** state)
   az_mqtt5_subscription sub;
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("t");
+  az_mqtt5_subscribe_options options = az_mqtt5_subscribe_options_default();
+  options.subscriptions = &sub;
+  options.subscription_count = 1;
   for (int unavailable = 0; unavailable <= 1; unavailable++)
   {
     test_server_options so = _plain();
@@ -2086,13 +2089,16 @@ static void a_subscription_identifier_needs_the_servers_support(void** state)
     fixture f;
     _setup(&f, &so, 30);
     assert_int_equal(az_mqtt5_client_connect(&f.client, 3000), AZ_OK);
+    options.subscription_identifier = 1;
     assert_int_equal(
-        az_mqtt5_client_subscribe_with_identifier(&f.client, &sub, 1, 1, NULL),
+        az_mqtt5_client_subscribe(&f.client, &options, NULL),
         unavailable ? AZ_MQTT_ERROR_NOT_SUPPORTED : AZ_OK);
+    options.subscription_identifier = 268435456;
     assert_int_equal(
-        az_mqtt5_client_subscribe_with_identifier(&f.client, &sub, 1, 268435456, NULL),
+        az_mqtt5_client_subscribe(&f.client, &options, NULL),
         unavailable ? AZ_MQTT_ERROR_NOT_SUPPORTED : AZ_ERROR_ARG);
-    assert_int_equal(az_mqtt5_client_subscribe_with_identifier(&f.client, &sub, 1, 0, NULL), AZ_OK);
+    options.subscription_identifier = 0;
+    assert_int_equal(az_mqtt5_client_subscribe(&f.client, &options, NULL), AZ_OK);
     // Only the accepted ones reached the server, and each was answered.
     PUMP_UNTIL(&f, g.subacks == 2 - unavailable);
     _sleep_ms(50);
@@ -2207,7 +2213,7 @@ static void _subscribe_and_wait(fixture* f)
   AZ_MQTT_T(subscription) sub;
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("t");
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(&f->client, &sub, 1, NULL), AZ_OK);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f->client, &sub, 1, NULL), AZ_OK);
   int64_t const end = _now_ms() + 3000;
   while (g.subacks == 0 && _now_ms() < end)
   {
@@ -2511,7 +2517,7 @@ static void logs_never_contain_credentials_topics_or_payloads(void** state)
   AZ_MQTT_T(subscription) sub;
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("SECRET-FILTER");
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, &sub, 1, NULL), AZ_OK);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, &sub, 1, NULL), AZ_OK);
   AZ_MQTT_T(publish_options) p = AZ_MQTT_T(publish_options_default)();
   p.topic = AZ_SPAN_FROM_STR("SECRET-TOPIC");
   p.payload = AZ_SPAN_FROM_STR("SECRET-PAYLOAD");
@@ -2610,7 +2616,7 @@ static void acknowledgement_codes_must_match_the_filters(void** state)
     fixture f;
     _setup(&f, &so, 30);
     assert_int_equal(AZ_MQTT_T(client_connect)(&f.client, 3000), AZ_OK);
-    assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, subs, 1 + run, NULL), AZ_OK);
+    assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, subs, 1 + run, NULL), AZ_OK);
     az_result rc = AZ_OK;
     for (int i = 0; i < 40 && rc == AZ_OK; i++)
     {
@@ -2652,7 +2658,7 @@ static void suback_reason_codes_never_exceed_the_buffer(void** state)
   {
     subs[i].topic_filter = AZ_SPAN_FROM_STR("t");
   }
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(&f.client, subs, 10, NULL), AZ_OK);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(&f.client, subs, 10, NULL), AZ_OK);
   for (int i = 0; i < 20 && g.subacks == 0; i++)
   {
     assert_int_equal(AZ_MQTT_T(client_process_loop)(&f.client, 50), AZ_OK);

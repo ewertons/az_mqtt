@@ -349,6 +349,23 @@ static void a_qos0_publish_with_dup_is_malformed(void** state)
 #define _V(name) az_mqtt3_##name
 #endif
 
+#if AZ_MQTT_TEST_VERSION == 5
+/** @brief az_mqtt5_codec_encode_subscribe() of @p count Topic Filters, with no properties. */
+static az_result _codec_encode_subscribe(
+    az_span* dest,
+    az_mqtt5_subscription const* subs,
+    int32_t count,
+    uint16_t packet_id)
+{
+  az_mqtt5_subscribe_options options = az_mqtt5_subscribe_options_default();
+  options.subscriptions = subs;
+  options.subscription_count = count;
+  return az_mqtt5_codec_encode_subscribe(dest, &options, packet_id);
+}
+#else
+#define _codec_encode_subscribe az_mqtt3_codec_encode_subscribe
+#endif
+
 static void topics_and_filters_are_checked_when_encoding(void** state)
 {
   (void)state;
@@ -358,7 +375,7 @@ static void topics_and_filters_are_checked_when_encoding(void** state)
   _V(subscription) sub;
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_EMPTY;
-  assert_int_equal(_V(codec_encode_subscribe)(&dest, &sub, 1, 1), AZ_ERROR_ARG);
+  assert_int_equal(_codec_encode_subscribe(&dest, &sub, 1, 1), AZ_ERROR_ARG);
   az_span const empty_filter = AZ_SPAN_EMPTY;
   dest = AZ_SPAN_FROM_BUFFER(buf);
   assert_int_equal(_V(codec_encode_unsubscribe)(&dest, &empty_filter, 1, 1), AZ_ERROR_ARG);
@@ -374,7 +391,7 @@ static void topics_and_filters_are_checked_when_encoding(void** state)
     az_result const expected = good ? AZ_OK : AZ_ERROR_ARG;
     sub.topic_filter = az_span_create_from_str((char*)(uintptr_t)text);
     dest = AZ_SPAN_FROM_BUFFER(buf);
-    assert_int_equal(_V(codec_encode_subscribe)(&dest, &sub, 1, 1), expected);
+    assert_int_equal(_codec_encode_subscribe(&dest, &sub, 1, 1), expected);
     dest = AZ_SPAN_FROM_BUFFER(buf);
     assert_int_equal(_V(codec_encode_unsubscribe)(&dest, &sub.topic_filter, 1, 1), expected);
   }
@@ -510,7 +527,7 @@ static az_result _encode_subscribe(_V(subscription) const* subs, int32_t count, 
 {
   uint8_t buf[64];
   az_span dest = AZ_SPAN_FROM_BUFFER(buf);
-  az_result const rc = _V(codec_encode_subscribe)(&dest, subs, count, 1);
+  az_result const rc = _codec_encode_subscribe(&dest, subs, count, 1);
   if (az_result_failed(rc))
   {
     assert_int_equal(az_span_size(dest), sizeof(buf)); // Refused before writing.
@@ -575,6 +592,9 @@ static void a_subscription_identifier_is_encoded_in_range(void** state)
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("a");
   sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
+  az_mqtt5_subscribe_options options = az_mqtt5_subscribe_options_default();
+  options.subscriptions = &sub;
+  options.subscription_count = 1;
   struct
   {
     int32_t identifier;
@@ -592,9 +612,8 @@ static void a_subscription_identifier_is_encoded_in_range(void** state)
   {
     uint8_t buf[32];
     az_span dest = AZ_SPAN_FROM_BUFFER(buf);
-    assert_int_equal(
-        az_mqtt5_codec_encode_subscribe_with_identifier(&dest, &sub, 1, 7, cases[i].identifier),
-        AZ_OK);
+    options.subscription_identifier = cases[i].identifier;
+    assert_int_equal(az_mqtt5_codec_encode_subscribe(&dest, &options, 7), AZ_OK);
     assert_int_equal((int32_t)sizeof(buf) - az_span_size(dest), cases[i].expected_size);
     assert_memory_equal(buf, cases[i].expected, (size_t)cases[i].expected_size);
   }
@@ -605,9 +624,8 @@ static void a_subscription_identifier_is_encoded_in_range(void** state)
   {
     uint8_t buf[32];
     az_span dest = AZ_SPAN_FROM_BUFFER(buf);
-    assert_int_equal(
-        az_mqtt5_codec_encode_subscribe_with_identifier(&dest, &sub, 1, 7, out_of_range[i]),
-        AZ_ERROR_ARG);
+    options.subscription_identifier = out_of_range[i];
+    assert_int_equal(az_mqtt5_codec_encode_subscribe(&dest, &options, 7), AZ_ERROR_ARG);
     assert_int_equal(az_span_size(dest), sizeof(buf));
   }
 }

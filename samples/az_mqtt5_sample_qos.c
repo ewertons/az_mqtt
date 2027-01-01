@@ -176,7 +176,10 @@ int main(void)
   memset(&subscription, 0, sizeof(subscription));
   subscription.topic_filter = AZ_SPAN_FROM_STR(TOPIC_FILTER);
   subscription.qos = AZ_MQTT_QOS_EXACTLY_ONCE;
-  rc = az_mqtt5_client_subscribe(&client, &subscription, 1, NULL);
+  az_mqtt5_subscribe_options subscribe = az_mqtt5_subscribe_options_default();
+  subscribe.subscriptions = &subscription;
+  subscribe.subscription_count = 1;
+  rc = az_mqtt5_client_subscribe(&client, &subscribe, NULL);
   for (int i = 0; i < 5 && az_result_succeeded(rc) && !s_subscribed; i++)
   {
     rc = az_mqtt5_client_process_loop(&client, 1000);

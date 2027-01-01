@@ -269,7 +269,10 @@ int main(int argc, char* argv[])
   sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
 
   uint16_t sub_pid;
-  rc = az_mqtt5_client_subscribe(&client, &sub, 1, &sub_pid);
+  az_mqtt5_subscribe_options subscribe = az_mqtt5_subscribe_options_default();
+  subscribe.subscriptions = &sub;
+  subscribe.subscription_count = 1;
+  rc = az_mqtt5_client_subscribe(&client, &subscribe, &sub_pid);
   if (az_result_failed(rc))
   {
     fprintf(stderr, "subscribe failed: 0x%08X\n", (unsigned)rc);

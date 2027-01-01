@@ -204,7 +204,10 @@ int main(void)
   subscriptions[0].qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
   subscriptions[1].topic_filter = s_response_topic;
   subscriptions[1].qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
-  rc = az_mqtt5_client_subscribe(&client, subscriptions, 2, NULL);
+  az_mqtt5_subscribe_options subscribe = az_mqtt5_subscribe_options_default();
+  subscribe.subscriptions = subscriptions;
+  subscribe.subscription_count = 2;
+  rc = az_mqtt5_client_subscribe(&client, &subscribe, NULL);
   for (int i = 0; i < 5 && az_result_succeeded(rc) && !s_subscribed; i++)
   {
     rc = az_mqtt5_client_process_loop(&client, 1000);

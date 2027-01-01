@@ -42,6 +42,20 @@ int LLVMFuzzerTestOneInput(uint8_t const* data, size_t size);
 /** @brief Results the fuzzer has no use for (the input decides them). */
 static void _ignore(az_result rc) { (void)rc; }
 
+#if AZ_MQTT_FUZZ_VERSION == 5
+/** @brief Subscribe to one Topic Filter, with no SUBSCRIBE properties. */
+static az_result _subscribe(az_mqtt5_client* client, az_mqtt5_subscription const* subscription)
+{
+  az_mqtt5_subscribe_options options = az_mqtt5_subscribe_options_default();
+  options.subscriptions = subscription;
+  options.subscription_count = 1;
+  return az_mqtt5_client_subscribe(client, &options, NULL);
+}
+#else
+#define _subscribe(client, subscription) \
+  az_mqtt3_client_subscribe((client), (subscription), 1, NULL)
+#endif
+
 static uint8_t s_input[70000];
 static uint8_t s_sent[70000];
 static uint8_t s_send_buffer[_BUFFER_SIZE];
@@ -172,7 +186,7 @@ int LLVMFuzzerTestOneInput(uint8_t const* data, size_t size)
         memset(&subscription, 0, sizeof(subscription));
         subscription.topic_filter = AZ_SPAN_FROM_STR("t/#");
         subscription.qos = AZ_MQTT_QOS_EXACTLY_ONCE;
-        _ignore(_CLIENT(client_subscribe)(&client, &subscription, 1, NULL));
+        _ignore(_subscribe(&client, &subscription));
         _publish(&client, AZ_MQTT_QOS_AT_MOST_ONCE);
         _publish(&client, AZ_MQTT_QOS_AT_LEAST_ONCE);
         _publish(&client, AZ_MQTT_QOS_EXACTLY_ONCE);

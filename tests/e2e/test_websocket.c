@@ -101,7 +101,7 @@ static void _roundtrip(AZ_MQTT_T(client)* client)
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR(E2E_WS_NAME);
   sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
-  assert_int_equal(AZ_MQTT_T(client_subscribe)(client, &sub, 1, NULL), AZ_OK);
+  assert_int_equal(AZ_MQTT_TEST_SUBSCRIBE(client, &sub, 1, NULL), AZ_OK);
   assert_int_equal(az_mqtt_e2e_wait_until(client, 100, 50, cond_suback), AZ_OK);
   int32_t const sizes[] = { 1500, (int32_t)sizeof(s_payload) };
   for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)

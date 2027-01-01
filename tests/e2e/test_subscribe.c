@@ -157,7 +157,7 @@ static void test_subscribe_while_disconnected(void** state)
   sub.topic_filter = AZ_SPAN_FROM_STR("az/e2e/subscribe/disconnected");
   sub.qos = AZ_MQTT_QOS_AT_MOST_ONCE;
 
-  rc = AZ_MQTT_T(client_subscribe)(&client, &sub, 1, NULL);
+  rc = AZ_MQTT_TEST_SUBSCRIBE(&client, &sub, 1, NULL);
   assert_int_equal(rc, AZ_MQTT_ERROR_NOT_CONNECTED);
 }
 
@@ -195,7 +195,7 @@ static void test_subscribe_and_unsubscribe_callbacks(void** state)
   sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
 
   uint16_t sub_packet_id = 0;
-  rc = AZ_MQTT_T(client_subscribe)(&client, &sub, 1, &sub_packet_id);
+  rc = AZ_MQTT_TEST_SUBSCRIBE(&client, &sub, 1, &sub_packet_id);
   assert_int_equal(rc, AZ_OK);
   assert_true(sub_packet_id > 0);
 
@@ -242,7 +242,7 @@ static void test_subscribe_then_publish_receive(void** state)
   sub.qos = AZ_MQTT_QOS_AT_MOST_ONCE;
 
   uint16_t sub_packet_id = 0;
-  rc = AZ_MQTT_T(client_subscribe)(&client, &sub, 1, &sub_packet_id);
+  rc = AZ_MQTT_TEST_SUBSCRIBE(&client, &sub, 1, &sub_packet_id);
   assert_int_equal(rc, AZ_OK);
   assert_true(sub_packet_id > 0);
 
@@ -286,7 +286,11 @@ static void test_subscription_identifier_comes_back_on_publish(void** state)
   sub.qos = AZ_MQTT_QOS_AT_MOST_ONCE;
 
   uint16_t sub_packet_id = 0;
-  rc = az_mqtt5_client_subscribe_with_identifier(&client, &sub, 1, 7, &sub_packet_id);
+  az_mqtt5_subscribe_options options = az_mqtt5_subscribe_options_default();
+  options.subscriptions = &sub;
+  options.subscription_count = 1;
+  options.subscription_identifier = 7;
+  rc = az_mqtt5_client_subscribe(&client, &options, &sub_packet_id);
   assert_int_equal(rc, AZ_OK);
 
   rc = az_mqtt_e2e_wait_until(&client, WAIT_ITERATIONS, PROCESS_LOOP_TIMEOUT_MS, cond_suback_received);
