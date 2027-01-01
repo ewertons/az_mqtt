@@ -162,7 +162,10 @@ int main(void)
   subscription.topic_filter = AZ_SPAN_FROM_STR("az-mqtt-sample/mqtt5/#");
   subscription.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
   uint16_t packet_id = 0;
-  rc = az_mqtt5_client_subscribe(&client, &subscription, 1, &packet_id);
+  az_mqtt5_subscribe_options subscribe = az_mqtt5_subscribe_options_default();
+  subscribe.subscriptions = &subscription;
+  subscribe.subscription_count = 1;
+  rc = az_mqtt5_client_subscribe(&client, &subscribe, &packet_id);
   printf("Subscribe sent (packet_id=%u): 0x%08X\n", packet_id, (unsigned)rc);
 
   az_mqtt5_publish_options message = az_mqtt5_publish_options_default();

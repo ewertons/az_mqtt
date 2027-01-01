@@ -106,7 +106,10 @@ static void test_mqtt3_publishes_mqtt5_receives(void** state)
   memset(&sub, 0, sizeof(sub));
   sub.topic_filter = AZ_SPAN_FROM_STR("az/e2e/both");
   sub.qos = AZ_MQTT_QOS_AT_LEAST_ONCE;
-  assert_int_equal(az_mqtt5_client_subscribe(&c5, &sub, 1, NULL), AZ_OK);
+  az_mqtt5_subscribe_options subscribe = az_mqtt5_subscribe_options_default();
+  subscribe.subscriptions = &sub;
+  subscribe.subscription_count = 1;
+  assert_int_equal(az_mqtt5_client_subscribe(&c5, &subscribe, NULL), AZ_OK);
   for (int i = 0; i < 50 && s_subacks == 0; i++)
   {
     assert_int_equal(az_mqtt5_client_process_loop(&c5, 100), AZ_OK);

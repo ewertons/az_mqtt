@@ -28,6 +28,20 @@
 #define AZ_MQTT_TEST_ACK_REASON(ack) ((int)(ack)->reason_code)
 /** @brief connect_options clean start / clean session flag. */
 #define AZ_MQTT_TEST_CLEAN clean_start
+/** @brief Subscribe to @p count Topic Filters, with no SUBSCRIBE properties. */
+AZ_NODISCARD AZ_INLINE az_result az_mqtt_test_subscribe(
+    az_mqtt5_client* client,
+    az_mqtt5_subscription const* subscriptions,
+    int32_t count,
+    uint16_t* out_packet_id)
+{
+  az_mqtt5_subscribe_options options = az_mqtt5_subscribe_options_default();
+  options.subscriptions = subscriptions;
+  options.subscription_count = count;
+  return az_mqtt5_client_subscribe(client, &options, out_packet_id);
+}
+/** @brief az_mqtt_test_subscribe() or az_mqtt3_client_subscribe(). */
+#define AZ_MQTT_TEST_SUBSCRIBE az_mqtt_test_subscribe
 #elif AZ_MQTT_TEST_VERSION == 3
 #include <az_mqtt3/az_mqtt3_client.h>
 #include <az_mqtt3/az_mqtt3_codec.h>
@@ -37,6 +51,7 @@
 #define AZ_MQTT_TEST_CONNACK_ACCEPTED ((int)AZ_MQTT3_CONNACK_ACCEPTED)
 #define AZ_MQTT_TEST_ACK_REASON(ack) ((void)(ack), 0)
 #define AZ_MQTT_TEST_CLEAN clean_session
+#define AZ_MQTT_TEST_SUBSCRIBE az_mqtt3_client_subscribe
 #else
 #error "Define AZ_MQTT_TEST_VERSION as 3 or 5."
 #endif

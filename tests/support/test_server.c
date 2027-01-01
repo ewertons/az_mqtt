@@ -649,6 +649,11 @@ static void _serve(test_server* s, conn* c)
     props[p++] = 0x25;
     props[p++] = 0x00;
   }
+  if (s->options.subscription_identifier_unavailable)
+  {
+    props[p++] = 0x29;
+    props[p++] = 0x00;
+  }
   pthread_mutex_lock(&s->lock);
   uint32_t const maximum_packet_size = s->options.maximum_packet_size;
   pthread_mutex_unlock(&s->lock);

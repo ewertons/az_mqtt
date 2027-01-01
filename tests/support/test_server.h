@@ -99,6 +99,8 @@ typedef struct
   bool maximum_qos_present;
   /** @brief MQTT 5 CONNACK Retain Available = 0. */
   bool retain_unavailable;
+  /** @brief MQTT 5 CONNACK Subscription Identifier Available = 0. */
+  bool subscription_identifier_unavailable;
   /** @brief MQTT 5 CONNACK Maximum Packet Size; 0: absent. */
   uint32_t maximum_packet_size;
   /** @brief Answer PUBLISH QoS 1 with PUBACK, QoS 2 with PUBREC, and PUBREL with PUBCOMP. */
